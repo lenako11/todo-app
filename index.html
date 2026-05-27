@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>할 일 목록</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #f0f2f5;
+      --card:         #ffffff;
+      --text:         #1a1a2e;
+      --muted:        #6b7280;
+      --border:       #e5e7eb;
+      --accent:       #6366f1;
+      --accent-dark:  #4f46e5;
+      --success:      #10b981;
+      --danger:       #ef4444;
+      --radius:       12px;
+      --shadow:       0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.05);
+      --shadow-lg:    0 10px 30px rgba(0,0,0,.1);
+      --t:            .18s ease;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg:       #0f172a;
+        --card:     #1e293b;
+        --text:     #f1f5f9;
+        --muted:    #94a3b8;
+        --border:   #334155;
+        --shadow:   0 1px 3px rgba(0,0,0,.3);
+        --shadow-lg:0 10px 30px rgba(0,0,0,.45);
+      }
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans KR', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      padding: 48px 16px 96px;
+    }
+
+    .app { width: 100%; max-width: 560px; }
+
+    /* ── Header ── */
+    .header { text-align: center; margin-bottom: 36px; }
+    .header h1 {
+      font-size: 2.6rem;
+      font-weight: 800;
+      letter-spacing: -.05em;
+      background: linear-gradient(135deg, var(--accent), #ec4899);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    .header .date { color: var(--muted); margin-top: 6px; font-size: .88rem; }
+
+    /* ── Input card ── */
+    .input-card {
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-lg);
+      padding: 14px 14px 14px 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .input-card input {
+      flex: 1;
+      border: none;
+      outline: none;
+      font-size: 1rem;
+      color: var(--text);
+      background: transparent;
+      font-family: inherit;
+    }
+    .input-card input::placeholder { color: var(--muted); }
+
+    .btn-add {
+      flex-shrink: 0;
+      width: 38px; height: 38px;
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      border-radius: 10px;
+      font-size: 1.5rem;
+      line-height: 1;
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: background var(--t), transform var(--t);
+    }
+    .btn-add:hover  { background: var(--accent-dark); transform: scale(1.06); }
+    .btn-add:active { transform: scale(.95); }
+
+    /* ── Filter bar ── */
+    .filter-bar {
+      display: flex;
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 4px;
+      gap: 4px;
+      margin-bottom: 14px;
+      box-shadow: var(--shadow);
+    }
+    .filter-btn {
+      flex: 1;
+      padding: 8px;
+      border: none;
+      background: transparent;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: .84rem;
+      font-weight: 500;
+      color: var(--muted);
+      transition: all var(--t);
+      font-family: inherit;
+    }
+    .filter-btn.active             { background: var(--accent); color: #fff; }
+    .filter-btn:not(.active):hover { background: var(--border); color: var(--text); }
+
+    /* ── Todo list ── */
+    .todo-list { display: flex; flex-direction: column; gap: 8px; }
+
+    @keyframes in {
+      from { opacity: 0; transform: translateY(-10px); }
+      to   { opacity: 1; transform: translateY(0);     }
+    }
+    @keyframes out {
+      to { opacity: 0; transform: translateX(28px) scaleY(.8); max-height: 0; padding-top: 0; padding-bottom: 0; margin: 0; }
+    }
+
+    .todo-item {
+      background: var(--card);
+      border-radius: var(--radius);
+      padding: 13px 14px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: var(--shadow);
+      transition: box-shadow var(--t), transform var(--t);
+      animation: in .2s ease;
+      cursor: grab;
+      overflow: hidden;
+    }
+    .todo-item:active    { cursor: grabbing; }
+    .todo-item.dragging  { opacity: .45; transform: scale(.98); }
+    .todo-item.drag-over { box-shadow: 0 0 0 2px var(--accent); }
+    .todo-item.removing  { animation: out .2s ease forwards; pointer-events: none; }
+
+    /* ── Checkbox ── */
+    .cb {
+      flex-shrink: 0;
+      width: 22px; height: 22px;
+      border-radius: 6px;
+      border: 2px solid var(--border);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      transition: all var(--t);
+    }
+    .cb.done { background: var(--success); border-color: var(--success); }
+    .cb.done::after { content: '✓'; color: #fff; font-size: 13px; font-weight: 700; }
+
+    /* ── Text ── */
+    .todo-text {
+      flex: 1;
+      font-size: .95rem;
+      line-height: 1.5;
+      word-break: break-word;
+      cursor: text;
+    }
+    .todo-text.done { text-decoration: line-through; color: var(--muted); }
+
+    .todo-edit-input {
+      flex: 1;
+      border: none;
+      border-bottom: 2px solid var(--accent);
+      outline: none;
+      font-size: .95rem;
+      font-family: inherit;
+      color: var(--text);
+      background: transparent;
+      padding-bottom: 2px;
+    }
+
+    /* ── Row actions ── */
+    .row-actions {
+      display: flex;
+      gap: 2px;
+      opacity: 0;
+      transition: opacity var(--t);
+      flex-shrink: 0;
+    }
+    .todo-item:hover .row-actions { opacity: 1; }
+    .todo-item:has(.todo-edit-input) .row-actions { opacity: 1; }
+
+    .icon-btn {
+      width: 28px; height: 28px;
+      background: none;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--muted);
+      transition: background var(--t), color var(--t);
+    }
+    .icon-btn:hover        { background: var(--border); color: var(--text); }
+    .icon-btn.del:hover    { background: #fee2e2; color: var(--danger); }
+
+    /* ── Footer ── */
+    .footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 16px;
+      padding: 0 4px;
+      font-size: .82rem;
+      color: var(--muted);
+    }
+    .btn-clear {
+      background: none;
+      border: none;
+      font-size: .82rem;
+      font-family: inherit;
+      color: var(--muted);
+      cursor: pointer;
+      padding: 4px 8px;
+      border-radius: 6px;
+      transition: all var(--t);
+    }
+    .btn-clear:hover { background: var(--border); color: var(--danger); }
+
+    /* ── Empty state ── */
+    .empty {
+      text-align: center;
+      padding: 56px 0;
+      color: var(--muted);
+    }
+    .empty .icon   { font-size: 3rem; margin-bottom: 12px; }
+    .empty strong  { display: block; font-size: 1rem; margin-bottom: 4px; color: var(--text); }
+    .empty span    { font-size: .86rem; }
+
+    /* ── Progress bar ── */
+    .progress-wrap {
+      background: var(--border);
+      border-radius: 99px;
+      height: 4px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+    .progress-bar {
+      height: 100%;
+      background: linear-gradient(90deg, var(--accent), #ec4899);
+      border-radius: 99px;
+      transition: width .4s ease;
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <div class="header">
+    <h1>할 일 목록</h1>
+    <div class="date" id="date-label"></div>
+  </div>
+
+  <div class="input-card">
+    <input id="new-todo" type="text" placeholder="새로운 할 일을 입력하세요…" autocomplete="off" />
+    <button class="btn-add" id="btn-add" title="추가 (Enter)">+</button>
+  </div>
+
+  <div class="progress-wrap"><div class="progress-bar" id="progress-bar" style="width:0%"></div></div>
+
+  <div class="filter-bar">
+    <button class="filter-btn active" data-f="all">전체</button>
+    <button class="filter-btn" data-f="active">진행 중</button>
+    <button class="filter-btn" data-f="done">완료</button>
+  </div>
+
+  <div class="todo-list" id="todo-list"></div>
+
+  <div class="footer">
+    <span id="count-text"></span>
+    <button class="btn-clear" id="btn-clear">완료 항목 삭제</button>
+  </div>
+
+</div>
+<script>
+  // ── State ──────────────────────────────────────────────
+  let todos     = JSON.parse(localStorage.getItem('todos') || '[]');
+  let filter    = 'all';
+  let editingId = null;
+  let dragSrc   = null;
+
+  // ── Date header ───────────────────────────────────────
+  document.getElementById('date-label').textContent =
+    new Date().toLocaleDateString('ko-KR', { year:'numeric', month:'long', day:'numeric', weekday:'long' });
+
+  // ── Persistence ───────────────────────────────────────
+  const save = () => localStorage.setItem('todos', JSON.stringify(todos));
+
+  // ── CRUD ──────────────────────────────────────────────
+  function addTodo(text) {
+    text = text.trim();
+    if (!text) return;
+    todos.unshift({ id: crypto.randomUUID(), text, done: false });
+    save();
+    render();
+  }
+
+  function toggleTodo(id) {
+    const t = todos.find(t => t.id === id);
+    if (t) { t.done = !t.done; save(); render(); }
+  }
+
+  function deleteTodo(id) {
+    const el = document.querySelector(`[data-id="${id}"]`);
+    if (!el) return;
+    el.classList.add('removing');
+    setTimeout(() => { todos = todos.filter(t => t.id !== id); save(); render(); }, 200);
+  }
+
+  function startEdit(id) {
+    editingId = id;
+    render();
+    const inp = document.querySelector('.todo-edit-input');
+    if (inp) { inp.focus(); inp.select(); }
+  }
+
+  function commitEdit(id, val) {
+    const t = todos.find(t => t.id === id);
+    if (t) { val = val.trim(); if (val) t.text = val; }
+    editingId = null;
+    save();
+    render();
+  }
+
+  function clearDone() {
+    todos = todos.filter(t => !t.done);
+    save();
+    render();
+  }
+
+  // ── Derived ───────────────────────────────────────────
+  const visible = () => {
+    if (filter === 'active') return todos.filter(t => !t.done);
+    if (filter === 'done')   return todos.filter(t =>  t.done);
+    return todos;
+  };
+
+  function esc(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;').replace(/'/g,'&#039;');
+  }
+
+  // ── Render ────────────────────────────────────────────
+  function render() {
+    const list = document.getElementById('todo-list');
+    const items = visible();
+
+    const doneCount   = todos.filter(t => t.done).length;
+    const activeCount = todos.length - doneCount;
+    const pct = todos.length ? Math.round(doneCount / todos.length * 100) : 0;
+    document.getElementById('progress-bar').style.width = pct + '%';
+    document.getElementById('count-text').textContent =
+      `${activeCount}개 남음${doneCount ? ` · 완료 ${doneCount}개` : ''}`;
+    document.getElementById('btn-clear').style.visibility = doneCount ? 'visible' : 'hidden';
+
+    if (!items.length) {
+      const msgs = {
+        all:    ['📝', '할 일이 없어요', '새 항목을 추가해보세요!'],
+        active: ['🎉', '모두 완료했어요!', '정말 대단해요!'],
+        done:   ['📋', '완료된 항목 없음', '아직 할 일이 남아있어요.'],
+      };
+      const [icon, title, sub] = msgs[filter];
+      list.innerHTML = `<div class="empty"><div class="icon">${icon}</div><strong>${title}</strong><span>${sub}</span></div>`;
+      return;
+    }
+
+    list.innerHTML = items.map((todo, idx) => {
+      if (todo.id === editingId) {
+        return `
+        <div class="todo-item" data-id="${todo.id}" data-idx="${idx}">
+          <div class="cb ${todo.done ? 'done' : ''}"></div>
+          <input class="todo-edit-input" data-id="${todo.id}" type="text" value="${esc(todo.text)}" />
+          <div class="row-actions">
+            <button class="icon-btn" data-save="${todo.id}" title="저장 (Enter)">✓</button>
+          </div>
+        </div>`;
+      }
+      return `
+      <div class="todo-item" data-id="${todo.id}" data-idx="${idx}" draggable="true">
+        <div class="cb ${todo.done ? 'done' : ''}" data-toggle="${todo.id}"></div>
+        <span class="todo-text ${todo.done ? 'done' : ''}" data-edit="${todo.id}" title="더블클릭하여 수정">${esc(todo.text)}</span>
+        <div class="row-actions">
+          <button class="icon-btn" data-editbtn="${todo.id}" title="수정">✏️</button>
+          <button class="icon-btn del" data-del="${todo.id}" title="삭제">🗑</button>
+        </div>
+      </div>`;
+    }).join('');
+
+    // attach drag listeners
+    list.querySelectorAll('.todo-item[draggable]').forEach(el => {
+      el.addEventListener('dragstart',  onDragStart);
+      el.addEventListener('dragover',   onDragOver);
+      el.addEventListener('dragleave',  onDragLeave);
+      el.addEventListener('drop',       onDrop);
+      el.addEventListener('dragend',    onDragEnd);
+    });
+  }
+
+  // ── Event delegation ─────────────────────────────────
+  document.getElementById('todo-list').addEventListener('click', e => {
+    const toggle  = e.target.closest('[data-toggle]');
+    const editBtn = e.target.closest('[data-editbtn]');
+    const del     = e.target.closest('[data-del]');
+    const save_   = e.target.closest('[data-save]');
+    if (toggle)  toggleTodo(toggle.dataset.toggle);
+    if (editBtn) startEdit(editBtn.dataset.editbtn);
+    if (del)     deleteTodo(del.dataset.del);
+    if (save_)   commitEdit(save_.dataset.save, document.querySelector('.todo-edit-input')?.value ?? '');
+  });
+
+  document.getElementById('todo-list').addEventListener('dblclick', e => {
+    const span = e.target.closest('[data-edit]');
+    if (span) startEdit(span.dataset.edit);
+  });
+
+  document.getElementById('todo-list').addEventListener('keydown', e => {
+    if (!e.target.classList.contains('todo-edit-input')) return;
+    if (e.key === 'Enter')  commitEdit(e.target.dataset.id, e.target.value);
+    if (e.key === 'Escape') { editingId = null; render(); }
+  });
+
+  // ── Input bar ─────────────────────────────────────────
+  const newTodo = document.getElementById('new-todo');
+  document.getElementById('btn-add').addEventListener('click', () => {
+    addTodo(newTodo.value); newTodo.value = ''; newTodo.focus();
+  });
+  newTodo.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { addTodo(newTodo.value); newTodo.value = ''; }
+  });
+
+  // ── Filter bar ────────────────────────────────────────
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      filter = btn.dataset.f;
+      document.querySelectorAll('.filter-btn').forEach(b => b.classList.toggle('active', b === btn));
+      render();
+    });
+  });
+
+  document.getElementById('btn-clear').addEventListener('click', clearDone);
+
+  // ── Drag & drop ───────────────────────────────────────
+  function onDragStart(e) {
+    dragSrc = parseInt(this.dataset.idx);
+    this.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+  }
+  function onDragOver(e) {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    this.classList.add('drag-over');
+  }
+  function onDragLeave() { this.classList.remove('drag-over'); }
+  function onDrop(e) {
+    e.preventDefault();
+    const targetIdx = parseInt(this.dataset.idx);
+    if (dragSrc === null || dragSrc === targetIdx) return;
+    const vis = visible();
+    const src = vis[dragSrc];
+    const tgt = vis[targetIdx];
+    const si  = todos.indexOf(src);
+    const ti  = todos.indexOf(tgt);
+    todos.splice(si, 1);
+    todos.splice(ti, 0, src);
+    save();
+    render();
+  }
+  function onDragEnd() {
+    document.querySelectorAll('.todo-item').forEach(el => el.classList.remove('dragging','drag-over'));
+    dragSrc = null;
+  }
+
+  // ── Init ──────────────────────────────────────────────
+  render();
+</script>
+</body>
+</html>
